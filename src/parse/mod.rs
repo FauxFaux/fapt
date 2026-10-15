@@ -2,10 +2,11 @@
 
 mod arch;
 mod bin;
-mod deps;
+pub(crate) mod deps;
 mod ident;
 mod pkg;
 mod src;
+pub mod state;
 mod vcs;
 
 pub use self::arch::Arch;

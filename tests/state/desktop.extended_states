@@ -1,0 +1,8 @@
+Package: ubuntu-desktop-minimal
+Architecture: amd64
+Auto-Installed: 1
+
+Package: yaru-theme-gtk
+Architecture: amd64
+Auto-Installed: 1
+

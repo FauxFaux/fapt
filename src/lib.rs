@@ -8,6 +8,7 @@ extern crate nom;
 mod checksum;
 pub mod commands;
 mod fetch;
+pub mod installed;
 mod lists;
 pub mod parse;
 mod release;

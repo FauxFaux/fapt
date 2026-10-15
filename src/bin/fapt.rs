@@ -4,8 +4,9 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use anyhow::{Context, Error, Result, anyhow, bail, ensure};
-use clap::{Parser, Subcommand, command};
+use clap::{Parser, Subcommand};
 use fapt::commands;
+use fapt::installed::InstalledState;
 use fapt::sources_list;
 use fapt::system::System;
 
@@ -36,10 +37,52 @@ struct Cli {
 enum Sub {
     Update,
     SourceNinja,
+    /// Explain an installed package using a local or saved system snapshot
+    Why {
+        package: String,
+        /// dpkg status snapshot (defaults to --system-dpkg/status)
+        #[arg(long, value_name = "FILE")]
+        status: Option<PathBuf>,
+        /// APT automatic-install flags from the same snapshot
+        #[arg(
+            long,
+            value_name = "FILE",
+            default_value = "/var/lib/apt/extended_states"
+        )]
+        extended_states: PathBuf,
+        /// Optional saved output from dpkg --get-selections
+        #[arg(long, value_name = "FILE")]
+        selections: Option<PathBuf>,
+        /// Native architecture of the snapshot, including for Architecture: all
+        #[arg(long, default_value = "amd64")]
+        native_architecture: String,
+    },
 }
 
 fn main() -> Result<()> {
     let matches: Cli = Cli::parse();
+
+    if let Sub::Why {
+        package,
+        status,
+        extended_states,
+        selections,
+        native_architecture,
+    } = &matches.subcommand
+    {
+        let status = status
+            .clone()
+            .unwrap_or_else(|| matches.system_dpkg.join("status"));
+        let mut state = InstalledState::from_files(&status, extended_states, native_architecture)?;
+        if let Some(path) = selections {
+            state.apply_selections(io::BufReader::new(
+                fs::File::open(path)
+                    .with_context(|| format!("opening selections {}", path.display()))?,
+            ))?;
+        }
+        print!("{}", state.dependency_graph().why(package)?);
+        return Ok(());
+    }
 
     let mut sources_entries = Vec::with_capacity(16);
     if let Some(prefix) = matches.sources_list {
@@ -104,6 +147,7 @@ fn main() -> Result<()> {
         Sub::Update => {
             system.update()?;
         }
+        Sub::Why { .. } => unreachable!("handled before loading repository configuration"),
     }
 
     Ok(())

@@ -70,7 +70,7 @@ impl<'a> Iterator for Fields<'a> {
 
         loop {
             match self.it.peek() {
-                Some(line) if line.starts_with(' ') => {
+                Some(line) if line.starts_with([' ', '\t']) => {
                     sub.push(line.trim());
                 }
                 Some(_) | None => break,
@@ -117,21 +117,19 @@ impl<R: Read> Iterator for ByteBlocks<R> {
     fn next(&mut self) -> Option<Self::Item> {
         let mut buf = Vec::with_capacity(8 * 1024);
 
-        // while can read non-blank lines, stuff them in the buf
-        while match self.from.read_until(b'\n', &mut buf) {
-            Ok(size) => size,
-            Err(e) => return Some(Err(e.into())),
-        } > 1
-        {}
-
-        if buf.is_empty() {
-            None
-        } else {
-            // double new-line on the end, from a normal parse
-            if b'\n' == buf[buf.len() - 2] {
-                buf.pop();
+        loop {
+            let start = buf.len();
+            match self.from.read_until(b'\n', &mut buf) {
+                Ok(0) => return if buf.is_empty() { None } else { Some(Ok(buf)) },
+                Ok(_) => {}
+                Err(e) => return Some(Err(e.into())),
             }
-            Some(Ok(buf))
+            if matches!(&buf[start..], b"\n" | b"\r\n") {
+                buf.truncate(start);
+                if !buf.is_empty() {
+                    return Some(Ok(buf));
+                }
+            }
         }
     }
 }
@@ -314,6 +312,23 @@ mod tests {
             vec![b"foo\nbar\n".to_vec(), b"baz\n".to_vec()],
             parts.unwrap()
         );
+    }
+
+    #[test]
+    fn blank_blocks_crlf_and_single_byte_eof() {
+        use super::ByteBlocks;
+
+        for input in ["", "\n", "\r\n\r\n"] {
+            assert!(
+                ByteBlocks::new(input.as_bytes(), String::new())
+                    .next()
+                    .is_none()
+            );
+        }
+        let blocks = ByteBlocks::new(b"\r\nA: b\r\n\r\n\r\nx".as_slice(), String::new())
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(vec![b"A: b\r\n".to_vec(), b"x".to_vec()], blocks);
     }
 
     #[test]

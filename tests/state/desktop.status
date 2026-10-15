@@ -1,0 +1,25 @@
+Package: ubuntu-desktop
+Status: install ok installed
+Architecture: amd64
+Version: 1.0
+Installed-Size: 14
+Depends: ubuntu-desktop-minimal
+Recommends: yaru-theme-gtk
+
+Package: ubuntu-desktop-minimal
+Status: install ok installed
+Architecture: amd64
+Version: 1.0
+Installed-Size: 14
+Recommends: yaru-theme-gtk
+
+Package: yaru-theme-gtk
+Status: install ok installed
+Architecture: all
+Version: 1.0
+Installed-Size: 30627
+Depends: yaru-theme-gtk
+
+Package: removed
+Status: deinstall ok config-files
+
