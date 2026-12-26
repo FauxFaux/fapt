@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -12,7 +13,8 @@ use fapt::system::System;
 
 #[derive(Parser)]
 struct Cli {
-    /// explicitly set the sources.list search path
+    /// explicitly set the APT sources.list or .sources search path
+    /// (repository verification uses --keyring or the bundled keys)
     #[clap(long, value_name = "PREFIX")]
     sources_list: Option<PathBuf>,
     /// explicitly add a keyring search path
@@ -86,9 +88,9 @@ fn main() -> Result<()> {
 
     let mut sources_entries = Vec::with_capacity(16);
     if let Some(prefix) = matches.sources_list {
-        for prefix in expand_dot_d(prefix)? {
+        for prefix in expand_dot_d(prefix, Some("sources"))? {
             sources_entries.extend(
-                sources_list::read(io::BufReader::new(fs::File::open(&prefix)?))
+                sources_list::read_file(&prefix)
                     .with_context(|| anyhow!("loading sources.list: {:?}", prefix))?,
             );
         }
@@ -125,7 +127,7 @@ fn main() -> Result<()> {
     system.add_sources_entries(sources_entries.clone().into_iter());
     if let Some(keyring_paths) = matches.keyring {
         for keyring_path in keyring_paths {
-            for path in expand_dot_d(keyring_path)? {
+            for path in expand_dot_d(keyring_path, None)? {
                 system.add_keys_from(
                     fs::File::open(&path)
                         .with_context(|| anyhow!("opening key file: {:?}", path))?,
@@ -153,7 +155,10 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-fn expand_dot_d<P: AsRef<Path>>(path: P) -> Result<Vec<PathBuf>, Error> {
+fn expand_dot_d<P: AsRef<Path>>(
+    path: P,
+    additional_extension: Option<&str>,
+) -> Result<Vec<PathBuf>, Error> {
     let mut ret = Vec::new();
 
     let path = path.as_ref();
@@ -176,7 +181,11 @@ fn expand_dot_d<P: AsRef<Path>>(path: P) -> Result<Vec<PathBuf>, Error> {
     if dot_d.is_dir() {
         for file in fs::read_dir(dot_d)? {
             let file = file?.path();
-            if file.is_file() && file.extension() == extension {
+            if file.is_file()
+                && (file.extension() == extension
+                    || additional_extension
+                        .is_some_and(|ext| file.extension() == Some(OsStr::new(ext))))
+            {
                 ret.push(file);
             }
         }
@@ -187,4 +196,29 @@ fn expand_dot_d<P: AsRef<Path>>(path: P) -> Result<Vec<PathBuf>, Error> {
     }
 
     Ok(ret)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::expand_dot_d;
+    use std::fs;
+
+    #[test]
+    fn discover_classic_and_deb822_sources() {
+        let dir = tempfile::tempdir().unwrap();
+        let main = dir.path().join("sources.list");
+        let fragments = dir.path().join("sources.list.d");
+        fs::create_dir(&fragments).unwrap();
+        let classic = fragments.join("classic.list");
+        let deb822 = fragments.join("modern.sources");
+        for path in [&main, &classic, &deb822, &fragments.join("ignored.txt")] {
+            fs::write(path, "").unwrap();
+        }
+        let paths = expand_dot_d(&main, Some("sources")).unwrap();
+        assert_eq!(3, paths.len());
+        assert!(paths.contains(&main));
+        assert!(paths.contains(&classic));
+        assert!(paths.contains(&deb822));
+        assert!(!expand_dot_d(&main, None).unwrap().contains(&deb822));
+    }
 }

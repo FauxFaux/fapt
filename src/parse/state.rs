@@ -9,7 +9,10 @@ use std::str::FromStr;
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 
-use crate::parse::{Dependency, deps};
+use debian_control::lossy::{Relation as PackageRelation, Relations};
+use debversion::Version;
+
+use crate::parse::deps;
 use crate::rfc822::{self, RfcMapExt};
 
 /// An APT package identity. Architecture-independent packages use the snapshot's
@@ -85,7 +88,7 @@ impl fmt::Display for RelationKind {
 #[derive(Clone, Debug)]
 pub struct Relation {
     pub kind: RelationKind,
-    pub dependency: Dependency,
+    pub dependency: Vec<PackageRelation>,
     pub text: String,
 }
 
@@ -94,7 +97,7 @@ pub struct Relation {
 pub struct InstalledPackage {
     pub id: PackageId,
     pub architecture: String,
-    pub version: String,
+    pub version: Version,
     /// `Installed-Size` in KiB (1024 bytes), or `None` when absent.
     pub installed_size_kib: Option<u64>,
     pub selection: Selection,
@@ -104,7 +107,7 @@ pub struct InstalledPackage {
     /// Raw `Multi-Arch` value, defaulting to `no`.
     pub multi_arch: String,
     pub relations: Vec<Relation>,
-    pub provides: Vec<Dependency>,
+    pub provides: Relations,
 }
 
 impl InstalledPackage {
@@ -158,12 +161,11 @@ fn parse_installed(
     ] {
         if let Some(text) = map.get_value(&kind.to_string()).joined_lines() {
             let dependencies = deps::read(&text).with_context(|| format!("parsing {kind}"))?;
-            for (dependency, text) in dependencies.into_iter().zip(text.split(',')) {
+            for (dependency, text) in dependencies.0.into_iter().zip(text.split(',')) {
                 ensure!(
                     dependency
-                        .alternate
                         .iter()
-                        .all(|alt| alt.arch_filter.is_empty() && alt.stage_filter.is_empty()),
+                        .all(|alt| alt.architectures.is_none() && alt.profiles.is_empty()),
                     "build restrictions are unsupported in installed dependencies: {text}"
                 );
                 relations.push(Relation {
@@ -184,7 +186,7 @@ fn parse_installed(
             },
         },
         architecture,
-        version: map.get_value("Version").one_line_req()?.to_string(),
+        version: map.get_value("Version").one_line_req()?.parse()?,
         installed_size_kib: map
             .get_value("Installed-Size")
             .one_line()?

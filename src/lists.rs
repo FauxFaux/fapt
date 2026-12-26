@@ -181,10 +181,12 @@ pub fn selected_listings(release: &Release) -> Vec<Listing> {
                         continue;
                     }
 
-                    if let Some(ref entry_arch) = entry.arch {
-                        if arch != entry_arch {
-                            continue;
-                        }
+                    if entry
+                        .architectures
+                        .as_ref()
+                        .is_some_and(|arches| !arches.contains(arch))
+                    {
+                        continue;
                     }
 
                     ret.push(Listing {

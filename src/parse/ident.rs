@@ -1,8 +1,7 @@
 use anyhow::Error;
 use anyhow::anyhow;
 use anyhow::bail;
-use nom::bytes::complete::{tag, take_until};
-use nom::{Err, IResult};
+use debian_control::parse_identity;
 
 /// A user identity, e.g. `John Smith <john@smi.th>`
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -11,44 +10,35 @@ pub struct Identity {
     pub email: String,
 }
 
-fn ident(from: &str) -> IResult<&str, Result<Identity, Error>> {
-    let (from, name) = take_until(" <")(from)?;
-    let (from, _) = tag(" <")(from)?;
-    println!("name: {:?}", name);
-    print!("from: {:?}", from);
-    let (from, email) = take_until(">")(from)?;
-    let (from, _) = tag(">")(from)?;
-    let identity = process_escapes(name.trim()).map(|name| Identity {
-        name: name.to_string(),
-        email: email.to_string(),
-    });
-
-    Ok((from, identity))
-}
-
-named!(parse<&str, Vec<Result<Identity, Error>>>,
-    ws!(
-        terminated!(
-            separated_list!(
-                complete!(tag!(",")),
-                complete!(ident)
-            ),
-            opt!(complete!(tag!(",")))
-        )
-    )
-);
-
 pub fn read(from: &str) -> Result<Vec<Identity>, Error> {
-    match parse(from) {
-        Ok(("", vec)) => vec.into_iter().collect::<Result<Vec<Identity>, Error>>(),
-        Ok((tailing, _)) => bail!(
-            "parsing {:?} finished early, trailing garbage: {:?}",
-            from,
-            tailing
-        ),
-        Err(Err::Incomplete(_)) => unreachable!(),
-        other => bail!("parsing {:?} failed: {:?}", from, other),
+    let mut remaining = from.trim();
+    let mut identities = Vec::new();
+    while !remaining.is_empty() {
+        let (identity, rest) = remaining
+            .split_once('>')
+            .ok_or_else(|| anyhow!("missing '>' in identity: {:?}", remaining))?;
+        if !identity.contains(" <") {
+            bail!(
+                "missing name or email delimiter in identity: {:?}",
+                identity
+            );
+        }
+        let complete = &remaining[..identity.len() + 1];
+        let (name, email) = parse_identity(complete)?;
+        identities.push(Identity {
+            name: process_escapes(name)?,
+            email: email.to_string(),
+        });
+        remaining = rest.trim_start();
+        if remaining.is_empty() {
+            break;
+        }
+        remaining = remaining
+            .strip_prefix(',')
+            .ok_or_else(|| anyhow!("trailing garbage in identity list: {:?}", remaining))?
+            .trim_start();
     }
+    Ok(identities)
 }
 
 fn process_escapes(from: &str) -> Result<String, Error> {
@@ -85,8 +75,6 @@ fn parse_ascii_hex(first: u8, second: u8) -> Result<u8, Error> {
 
 #[cfg(test)]
 mod tests {
-    use crate::parse::ident::ident;
-
     #[test]
     fn backslash() {
         use super::process_escapes;
@@ -104,16 +92,6 @@ mod tests {
         use super::Identity;
         use super::read;
 
-        let (rem, res) = ident("foo <bar>").unwrap();
-        assert_eq!("", rem);
-        assert_eq!(
-            Identity {
-                name: "foo".to_string(),
-                email: "bar".to_string(),
-            },
-            res.unwrap()
-        );
-
         assert_eq!(
             vec![
                 Identity {
@@ -127,6 +105,16 @@ mod tests {
             ],
             read("foo <bar>, baz <quux>").unwrap()
         );
+    }
+
+    #[test]
+    fn escaped_name_and_comma() {
+        let identities = super::read(r"Doe, Jo\x68n <john@example.com>,").unwrap();
+        assert_eq!(1, identities.len());
+        assert_eq!("Doe, John", identities[0].name);
+        assert_eq!("john@example.com", identities[0].email);
+        assert!(super::read("foo <bar> trailing").is_err());
+        assert!(super::read("foo <bar").is_err());
     }
 
     #[test]

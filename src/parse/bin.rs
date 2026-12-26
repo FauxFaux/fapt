@@ -3,10 +3,10 @@ use anyhow::bail;
 use insideout::InsideOut;
 
 use self::rfc822::RfcMapExt;
-use super::deps::Dependency;
 use super::deps::parse_dep;
 use super::pkg;
 use crate::rfc822;
+use debian_control::lossy::Relations;
 
 /// Binary package specific fields.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -23,17 +23,17 @@ pub struct Binary {
     pub source: Option<String>,
     pub status: Option<String>,
 
-    pub depends: Vec<Dependency>,
-    pub recommends: Vec<Dependency>,
-    pub suggests: Vec<Dependency>,
-    pub enhances: Vec<Dependency>,
-    pub pre_depends: Vec<Dependency>,
+    pub depends: Relations,
+    pub recommends: Relations,
+    pub suggests: Relations,
+    pub enhances: Relations,
+    pub pre_depends: Relations,
 
-    pub breaks: Vec<Dependency>,
-    pub conflicts: Vec<Dependency>,
-    pub replaces: Vec<Dependency>,
+    pub breaks: Relations,
+    pub conflicts: Relations,
+    pub replaces: Relations,
 
-    pub provides: Vec<Dependency>,
+    pub provides: Relations,
 }
 
 pub(super) fn parse_bin(it: &mut rfc822::Map) -> Result<Binary, Error> {

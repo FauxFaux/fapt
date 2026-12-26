@@ -130,12 +130,12 @@ impl RequestedReleases {
 
         for entry in sources_list {
             ensure!(
-                entry.url.ends_with('/'),
+                entry.url.path().ends_with('/'),
                 "urls must end with a '/': {:?}",
                 entry.url
             );
             match ret.entry(RequestedRelease {
-                mirror: Url::parse(&entry.url)?,
+                mirror: entry.url.clone(),
                 codename: entry.suite_codename.to_string(),
                 arches: arches.to_vec(),
             }) {
@@ -301,4 +301,36 @@ fn parse_checksums<'s>(lines: &[&'s str]) -> Result<HashMap<(&'s str, u64), &'s 
     }
 
     Ok(ret)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Release, RequestedReleases, parse_release};
+    use crate::{lists::selected_listings, sources_list};
+    use std::io::Cursor;
+
+    #[test]
+    fn select_requested_architectures() {
+        let entries = sources_list::read(Cursor::new(
+            "debs [arch=amd64,arm64] https://example.org/debian stable main",
+        ))
+        .unwrap();
+        let requested = RequestedReleases::from_sources_lists(
+            &entries,
+            &["amd64".into(), "arm64".into(), "i386".into()],
+        )
+        .unwrap();
+        let (req, sources_entries) = requested.releases.into_iter().next().unwrap();
+        let file = parse_release("Origin: Test\nLabel: Test\nDate: Thu, 01 Jan 1970 00:00:00 UTC\nArchitectures: amd64 arm64 i386\nComponents: main\nSHA256:\n 0000000000000000000000000000000000000000000000000000000000000000 0 main/source/Sources\n").unwrap();
+        let listings = selected_listings(&Release {
+            req,
+            sources_entries,
+            file,
+        });
+        assert_eq!(3, listings.len());
+        assert_eq!(Some("amd64"), listings[0].arch.as_deref());
+        assert_eq!(Some("arm64"), listings[1].arch.as_deref());
+        assert_eq!(None, listings[2].arch);
+        assert_eq!("Sources", listings[2].name);
+    }
 }

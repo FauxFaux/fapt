@@ -13,8 +13,9 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail, ensure};
 
-use crate::parse::ConstraintOperator;
 use crate::parse::state::{self, InstalledPackage, PackageId, RelationKind, Selection};
+use debian_control::relations::VersionConstraint;
+use debversion::Version;
 
 /// An immutable set of fully installed package versions and APT automatic flags.
 #[derive(Debug)]
@@ -158,7 +159,7 @@ pub struct DependencyGraph<'a> {
 
 impl<'a> DependencyGraph<'a> {
     fn new(state: &'a InstalledState) -> Self {
-        let mut targets: HashMap<&str, Vec<(usize, Option<&str>)>> = HashMap::new();
+        let mut targets: HashMap<&str, Vec<(usize, Option<&Version>)>> = HashMap::new();
         for (index, package) in state
             .packages
             .iter()
@@ -176,14 +177,14 @@ impl<'a> DependencyGraph<'a> {
             .enumerate()
             .filter(|(_, p)| p.selection.is_selected())
         {
-            for provided in package.provides.iter().flat_map(|dep| &dep.alternate) {
+            for provided in package.provides.0.iter().flatten() {
                 let version = provided
-                    .version_constraints
-                    .first()
-                    .filter(|constraint| constraint.operator == ConstraintOperator::Eq)
-                    .map(|constraint| constraint.version.as_str());
+                    .version
+                    .as_ref()
+                    .filter(|(operator, _)| *operator == VersionConstraint::Equal)
+                    .map(|(_, version)| version);
                 targets
-                    .entry(&provided.package)
+                    .entry(&provided.name)
                     .or_default()
                     .push((index, version));
             }
@@ -201,24 +202,10 @@ impl<'a> DependencyGraph<'a> {
         {
             for (relation_index, relation) in package.relations.iter().enumerate() {
                 let mut candidates = Vec::new();
-                for (alternative, text) in relation
-                    .dependency
-                    .alternate
-                    .iter()
-                    .zip(relation.text.split('|'))
-                {
-                    // The generic Arch parser conflates all/any. Preserve the raw
-                    // qualifier here, including :native, instead of using equality.
-                    let name = text
-                        .trim()
-                        .split(|c: char| c.is_whitespace() || c == '(')
-                        .next()
-                        .unwrap_or("");
-                    let qualifier = name.split_once(':').map(|(_, arch)| arch);
-                    for &(target, version) in targets
-                        .get(alternative.package.as_str())
-                        .into_iter()
-                        .flatten()
+                for alternative in &relation.dependency {
+                    let qualifier = alternative.archqual.as_deref();
+                    for &(target, version) in
+                        targets.get(alternative.name.as_str()).into_iter().flatten()
                     {
                         let target_package = &state.packages[target];
                         if architecture_matches(
@@ -226,13 +213,8 @@ impl<'a> DependencyGraph<'a> {
                             target_package,
                             qualifier,
                             &state.native_architecture,
-                        ) && (alternative.version_constraints.is_empty()
-                            || version.is_some_and(|version| {
-                                alternative
-                                    .version_constraints
-                                    .iter()
-                                    .all(|constraint| constraint.satisfied_by(version))
-                            }))
+                        ) && (alternative.version.is_none()
+                            || alternative.satisfied_by(|_: &str| version.cloned()))
                             && !candidates.contains(&target)
                         {
                             candidates.push(target);

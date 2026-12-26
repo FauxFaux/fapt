@@ -6,13 +6,13 @@ use anyhow::ensure;
 use anyhow::{Context, anyhow};
 use insideout::InsideOut;
 
-use super::deps::Dependency;
 use super::deps::parse_dep;
 use super::ident::Identity;
 use super::pkg;
 use super::vcs;
 use crate::rfc822;
 use crate::rfc822::RfcMapExt;
+use debian_control::lossy::Relations;
 use std::collections::HashSet;
 
 /// Source package specific fields.
@@ -27,12 +27,12 @@ pub struct Source {
     pub directory: String,
     pub standards_version: String,
 
-    pub build_dep: Vec<Dependency>,
-    pub build_dep_arch: Vec<Dependency>,
-    pub build_dep_indep: Vec<Dependency>,
-    pub build_conflict: Vec<Dependency>,
-    pub build_conflict_arch: Vec<Dependency>,
-    pub build_conflict_indep: Vec<Dependency>,
+    pub build_dep: Relations,
+    pub build_dep_arch: Relations,
+    pub build_dep_indep: Relations,
+    pub build_conflict: Relations,
+    pub build_conflict_arch: Relations,
+    pub build_conflict_indep: Relations,
 
     pub uploaders: Vec<Identity>,
 }

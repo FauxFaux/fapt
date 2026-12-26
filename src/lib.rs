@@ -2,9 +2,6 @@
 //!
 //! A _System_ can download _Package_ _Listings_ according to some _Sources Lists_.
 
-#[macro_use]
-extern crate nom;
-
 mod checksum;
 pub mod commands;
 mod fetch;

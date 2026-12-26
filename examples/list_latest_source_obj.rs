@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use anyhow::anyhow;
+use debversion::Version;
 use fapt::commands;
 use fapt::system;
 
@@ -35,18 +36,14 @@ fn main() -> Result<(), anyhow::Error> {
                 package_version_files
                     .entry(pkg.name.to_string())
                     .or_insert_with(HashMap::new)
-                    .insert(pkg.version.to_string(), urls)
+                    .insert(pkg.version.parse::<Version>()?, urls)
                     .is_none()
             );
         }
     }
 
     for (package, version_files) in package_version_files {
-        let best = version_files
-            .keys()
-            .into_iter()
-            .max_by(|left, right| deb_version::compare_versions(left, right))
-            .unwrap();
+        let best = version_files.keys().max().unwrap();
         for file in &version_files[best] {
             println!("{} {} {}", package, best, file);
         }
