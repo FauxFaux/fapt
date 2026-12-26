@@ -332,6 +332,33 @@ mod tests {
     }
 
     #[test]
+    fn date_parsing_timezone_offsets() {
+        let expected = parse_date("Wed, 06 Feb 2019 14:29:43 UTC").unwrap();
+        assert_eq!(
+            expected,
+            parse_date("Wed, 06 Feb 2019 15:59:43 +0130").unwrap()
+        );
+        assert_eq!(
+            expected,
+            parse_date("Wed, 06 Feb 2019 09:29:43 -0500").unwrap()
+        );
+        assert!(parse_date("Wed, 06 Feb 2019 14:29:43 invalid").is_err());
+    }
+
+    #[test]
+    fn date_parsing_optional_seconds_and_whitespace() {
+        let expected = parse_date("Wed, 06 Feb 2019 14:29:00 UTC").unwrap();
+        assert_eq!(
+            expected,
+            parse_date("Wed, 06 Feb 2019 15:29 +0100").unwrap()
+        );
+        assert_eq!(
+            expected,
+            parse_date("Wed,\t06 Feb 2019\t14:29:00\tUTC").unwrap()
+        );
+    }
+
+    #[test]
     fn date_parsing_seriously_it_is_2019() {
         use chrono::Datelike;
         use chrono::Timelike;
