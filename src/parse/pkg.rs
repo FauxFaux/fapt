@@ -118,7 +118,7 @@ fn parse_pkg(map: &mut rfc822::Map, style: PackageType) -> Result<Package, Error
     let original_maintainer = map
         .remove_value("Original-Maintainer")
         .one_line()?
-        .map(|line| super::ident::read(line))
+        .map(|line| super::ident::read_lenient(line))
         .inside_out()?
         .unwrap_or_else(Vec::new);
 

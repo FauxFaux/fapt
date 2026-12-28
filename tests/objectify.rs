@@ -58,6 +58,35 @@ fn parse_provides() -> Result<(), Error> {
 }
 
 #[test]
+fn original_maintainer_url() -> Result<(), Error> {
+    // Issue #3: a real Packages stanza used a URL instead of
+    // `Name <email>` for Original-Maintainer.
+    let record = include_str!("packages/python3-cffi-backend.pkg");
+    let pkg = parse(&record.replace(
+        "Original-Maintainer: Debian Python Modules Team <python-modules-team@lists.alioth.debian.org>",
+        "Original-Maintainer: https://launchpad.net/~onboard/+contactuser",
+    ))?;
+    assert_eq!("python3-cffi-backend", pkg.name.as_str());
+    assert_eq!(
+        vec![fapt::parse::Identity {
+            name: "https://launchpad.net/~onboard/+contactuser".to_string(),
+            email: String::new(),
+        }],
+        pkg.original_maintainer
+    );
+    // The normal `Name <email>` form is unchanged.
+    let pkg = parse(record)?;
+    assert_eq!(
+        vec![fapt::parse::Identity {
+            name: "Debian Python Modules Team".to_string(),
+            email: "python-modules-team@lists.alioth.debian.org".to_string(),
+        }],
+        pkg.original_maintainer
+    );
+    Ok(())
+}
+
+#[test]
 fn trusty() -> Result<(), Error> {
     for section in fapt::rfc822::Blocks::new(
         io::Cursor::new(&include_bytes!("lists/trusty.list")[..]),

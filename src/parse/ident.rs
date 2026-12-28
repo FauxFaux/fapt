@@ -41,6 +41,21 @@ pub fn read(from: &str) -> Result<Vec<Identity>, Error> {
     Ok(identities)
 }
 
+/// Like [`read`], but tolerates values that are not `Name <email>` at all
+/// (e.g. a URL, as seen in the wild for `Original-Maintainer`): such a
+/// value is kept verbatim as the name with an empty email. Values that
+/// attempt the identity form but are malformed still fail.
+pub fn read_lenient(from: &str) -> Result<Vec<Identity>, Error> {
+    match read(from) {
+        Ok(identities) => Ok(identities),
+        Err(error) if !from.contains('<') && !from.contains('>') => Ok(vec![Identity {
+            name: from.trim().to_string(),
+            email: String::new(),
+        }]),
+        Err(error) => Err(error),
+    }
+}
+
 fn process_escapes(from: &str) -> Result<String, Error> {
     let mut bytes = from.bytes();
     let mut result = Vec::with_capacity(bytes.len());
@@ -115,6 +130,27 @@ mod tests {
         assert_eq!("john@example.com", identities[0].email);
         assert!(super::read("foo <bar> trailing").is_err());
         assert!(super::read("foo <bar").is_err());
+    }
+
+    #[test]
+    fn read_lenient_url() {
+        use super::Identity;
+        use super::read_lenient;
+        assert_eq!(
+            vec![Identity {
+                name: "https://launchpad.net/~onboard/+contactuser".to_string(),
+                email: String::new(),
+            }],
+            read_lenient("https://launchpad.net/~onboard/+contactuser").unwrap()
+        );
+        assert_eq!(
+            vec![Identity {
+                name: "foo".to_string(),
+                email: "bar".to_string(),
+            }],
+            read_lenient("foo <bar>").unwrap()
+        );
+        assert!(read_lenient("foo <bar").is_err());
     }
 
     #[test]
