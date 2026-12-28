@@ -4,6 +4,7 @@ use std::io;
 use anyhow::Error;
 use anyhow::anyhow;
 use fapt::parse::Package;
+use fapt::parse::Priority;
 
 fn parse(pkg: &str) -> Result<Package, Error> {
     Package::parse(&mut fapt::rfc822::fields_in_block(pkg).collect_to_map()?)
@@ -54,6 +55,26 @@ fn parse_provides() -> Result<(), Error> {
     let bin = p.as_bin().unwrap();
     assert_eq!(3, bin.provides.len());
     assert_eq!(HashMap::new(), p.unparsed);
+    Ok(())
+}
+
+#[test]
+fn empty_priority() -> Result<(), Error> {
+    let record = include_str!("packages/python3-cffi-backend.pkg");
+    let pkg = parse(&record.replace("Priority: optional", "Priority:"))?;
+    assert_eq!(Priority::Unknown, pkg.priority);
+    assert_eq!("python", pkg.section);
+    assert!(parse(&record.replace("Priority: optional", "Priority: invalid")).is_err());
+    Ok(())
+}
+
+#[test]
+fn empty_section() -> Result<(), Error> {
+    let record = include_str!("packages/aa3d.pkg");
+    let pkg = parse(&record.replace("Section: graphics", "Section: \t"))?;
+    assert_eq!("", pkg.section);
+    assert_eq!(Priority::Source, pkg.priority);
+    assert!(parse(&record.replace("Section: graphics", "Section: games\n graphics")).is_err());
     Ok(())
 }
 

@@ -122,6 +122,14 @@ fn parse_pkg(map: &mut rfc822::Map, style: PackageType) -> Result<Package, Error
         .inside_out()?
         .unwrap_or_else(Vec::new);
 
+    // APT accepts empty Priority and Section fields. The deb822 reader
+    // represents a present but empty field as a list of zero lines.
+    for (key, default) in [("Priority", "unknown"), ("Section", "")] {
+        if let Some(lines) = map.get_mut(key).filter(|lines| lines.is_empty()) {
+            lines.push(default);
+        }
+    }
+
     Ok(Package {
         name: map.remove_value("Package").one_line_req()?.to_string(),
         version: map.remove_value("Version").one_line_req()?.to_string(),
