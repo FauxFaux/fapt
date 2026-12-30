@@ -58,6 +58,26 @@ fn parse_provides() -> Result<(), Error> {
 }
 
 #[test]
+fn parse_non_identity_original_maintainer() -> Result<(), Error> {
+    let pkg = parse(
+        "Package: onboard\n\
+         Version: 1.2.0\n\
+         Architecture: amd64\n\
+         Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>\n\
+         Original-Maintainer: https://launchpad.net/~onboard/+contactuser\n\
+         Section: gnome\n\
+         Priority: optional\n\
+         Description: Simple On-screen Keyboard\n",
+    )?;
+    assert_eq!(1, pkg.original_maintainer.len());
+    assert_eq!(
+        "https://launchpad.net/~onboard/+contactuser",
+        pkg.original_maintainer[0].name
+    );
+    assert_eq!("", pkg.original_maintainer[0].email);
+    Ok(())
+}
+
 fn trusty() -> Result<(), Error> {
     for section in fapt::rfc822::Blocks::new(
         io::Cursor::new(&include_bytes!("lists/trusty.list")[..]),

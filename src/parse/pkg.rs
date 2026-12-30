@@ -118,9 +118,15 @@ fn parse_pkg(map: &mut rfc822::Map, style: PackageType) -> Result<Package, Error
     let original_maintainer = map
         .remove_value("Original-Maintainer")
         .one_line()?
-        .map(|line| super::ident::read(line))
-        .inside_out()?
-        .unwrap_or_else(Vec::new);
+        .map(|line| {
+            super::ident::read(line).unwrap_or_else(|_| {
+                vec![ident::Identity {
+                    name: line.to_string(),
+                    email: String::new(),
+                }]
+            })
+        })
+        .unwrap_or_default();
 
     Ok(Package {
         name: map.remove_value("Package").one_line_req()?.to_string(),
