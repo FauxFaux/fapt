@@ -132,7 +132,11 @@ fn parse_pkg(map: &mut rfc822::Map, style: PackageType) -> Result<Package, Error
             .inside_out()?
             .unwrap_or(Priority::Unknown),
         arches,
-        section: map.remove_value("Section").one_line_req()?.to_string(),
+        section: map
+            .remove_value("Section")
+            .one_line()?
+            .unwrap_or("")
+            .to_string(),
         maintainer: super::ident::read(map.remove_value("Maintainer").one_line_req()?)?,
         original_maintainer,
         homepage: map.remove_value("Homepage").one_line_owned()?,

@@ -58,6 +58,23 @@ fn parse_provides() -> Result<(), Error> {
 }
 
 #[test]
+fn parse_empty_section_and_priority() -> Result<(), Error> {
+    let pkg = parse(
+        "Package: empties\n\
+         Version: 1.0\n\
+         Architecture: amd64\n\
+         Maintainer: A Maintainer <maintainer@example.com>\n\
+         Section:\n\
+         Priority:\n\
+         Description: Empty optional fields\n",
+    )?;
+    assert_eq!(pkg.section, "");
+    assert_eq!(pkg.priority, fapt::parse::Priority::Unknown);
+    assert_eq!(HashMap::new(), pkg.unparsed);
+    Ok(())
+}
+
+#[test]
 fn trusty() -> Result<(), Error> {
     for section in fapt::rfc822::Blocks::new(
         io::Cursor::new(&include_bytes!("lists/trusty.list")[..]),

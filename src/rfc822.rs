@@ -210,10 +210,12 @@ impl<'k, 's, T: AsRef<[&'s str]>> Value<'k, T> {
     }
 
     pub fn one_line(&self) -> Result<Option<&'s str>, Error> {
-        Ok(self
-            .val
-            .as_ref()
-            .map(|lines| one_line(lines.as_ref()))
+        let lines = match &self.val {
+            Some(val) if !val.as_ref().is_empty() => Some(val.as_ref()),
+            Some(_) | None => None,
+        };
+        Ok(lines
+            .map(one_line)
             .inside_out()
             .with_context(|| anyhow!("{:?} should be one line", self.key))?)
     }
